@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Doğru mu Yanlış mı? — Yazım Kuralları Oyunu</title>
+  <style>
+    :root{--bg:#f4f7fb;--card:#ffffff;--accent:#2b7cff;--ok:#2ea44f;--bad:#d73a49}
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial; background:var(--bg); margin:0; padding:30px; display:flex; align-items:center; justify-content:center; height:100vh}
+    .card{background:var(--card); width:720px; max-width:94vw; border-radius:14px; box-shadow:0 8px 30px rgba(20,30,60,0.08); padding:22px}
+    h1{margin:0 0 8px 0; font-size:20px}
+    p.lead{margin:0 0 18px 0; color:#456}
+    .sentence{font-size:20px; padding:18px; border-radius:8px; background:#f6f9ff; border:1px solid #e6eefc; margin-bottom:12px}
+    .controls{display:flex; gap:10px; margin-bottom:12px}
+    button{flex:1; padding:12px 14px; border-radius:10px; border:0; font-weight:600; cursor:pointer}
+    .btn-true{background:var(--ok); color:white}
+    .btn-false{background:var(--bad); color:white}
+    .meta{display:flex; gap:12px; align-items:center; margin-bottom:12px}
+    .score, .progress{font-size:14px; color:#334}
+    .correction{padding:12px; border-radius:8px; background:#fff7e6; border:1px solid #fff0d6; color:#6a4b00}
+    .footer{display:flex; justify-content:space-between; align-items:center; margin-top:14px}
+    .small{font-size:13px; color:#697}
+    .next{background:var(--accent); color:white; padding:10px 12px; border-radius:8px; border:0; cursor:pointer}
+    .hidden{display:none}
+    .choices{display:flex; gap:8px}
+    .timer{padding:6px 10px; border-radius:8px; background:#eef2ff; font-weight:600}
+    .settings{display:flex; gap:8px}
+    label{font-size:13px}
+    select{padding:6px 8px; border-radius:8px}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Doğru mu — Yanlış mı? (Yazım & Noktalama)</h1>
+    <p class="lead">Ekrandaki cümlenin yazımı doğruysa <strong>Doğru</strong>, yanlışsa <strong>Yanlış</strong> butonuna basın. Yanlışsa doğru hâli gösterilecek.</p>
+
+    <div class="meta">
+      <div class="score">Puan: <span id="score">0</span></div>
+      <div class="progress">Soru: <span id="qnum">0</span>/<span id="qtotal">0</span></div>
+      <div style="margin-left:auto" class="timer">Süre: <span id="timer">--</span>s</div>
+    </div>
+
+    <div id="sentence" class="sentence">Yükleniyor...</div>
+
+    <div class="controls">
+      <button id="btnTrue" class="btn-true">Doğru</button>
+      <button id="btnFalse" class="btn-false">Yanlış</button>
+    </div>
+
+    <div id="correction" class="correction hidden"></div>
+
+    <div class="footer">
+      <div class="settings">
+        <label>Mod:</label>
+        <select id="mode">
+          <option value="normal">Normal (puan)</option>
+          <option value="timed">Zamana Karşı (10s)</option>
+        </select>
+        <label>Seviye:</label>
+        <select id="level">
+          <option value="basic">Temel</option>
+          <option value="intermediate">Orta</option>
+        </select>
+      </div>
+
+      <div style="display:flex; gap:8px; align-items:center">
+        <button id="next" class="next">Başla / Sonraki</button>
+        <div class="small">Doğru: <span id="correct">0</span> | Yanlış: <span id="incorrect">0</span></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Soru havuzu: her öğe {text, isCorrect(boolean), correction (string if wrong)}
+    const bank_basic = [
+      {text: 'Atatürk , Türk milletinin lideridir.', isCorrect: false, correction: 'Atatürk, Türk milletinin lideridir.'},
+      {text: 'Çoçuklar bahçede oynuyor.', isCorrect: false, correction: 'Çocuklar bahçede oynuyor.'},
+      {text: 'Yarın sinemaya gideceğim.', isCorrect: true},
+      {text: 'İstanbul'a yarın gideceğim.', isCorrect: true},
+      {text: 'Ellerini yıka ve gel.', isCorrect: false, correction: 'Ellerini yıka ve gel.'},
+      {text: 'Belki de o gelmeyecek.', isCorrect: true},
+      {text: 'Bugün hava çok güzel dedi', isCorrect: false, correction: '"Bugün hava çok güzel," dedi.'},
+      {text: 'Yalnız seni düşünüyorum.', isCorrect: true},
+      {text: 'Bana gelince herşey iyi.', isCorrect: false, correction: 'Bana gelince her şey iyi.'},
+      {text: 'Kitaplar, masanın üstünde duruyor.', isCorrect: false, correction: 'Kitaplar masanın üstünde duruyor.'}
+    ];
+
+    const bank_intermediate = [
+      {text: 'Kuşların uçuşu görenleri büyüledi.', isCorrect: true},
+      {text: 'Öğrenci, defterini masaya koydu.', isCorrect: true},
+      {text: 'Gördüm ki , o gelmemiş.', isCorrect: false, correction: 'Gördüm ki, o gelmemiş.'},
+      {text: 'Bu yüzden de onu aramadım.', isCorrect: true},
+      {text: 'Hayat ; kısa ve güzeldir.', isCorrect: false, correction: 'Hayat kısa ve güzeldir.'},
+      {text: 'İçinde bulunduğumuz durum karmaşık.', isCorrect: true},
+      {text: 'O, "geliyorum" dedi', isCorrect: false, correction: 'O, "Geliyorum" dedi.'},
+      {text: 'Sınavdan önce çalışmak gerekir.', isCorrect: true}
+    ];
+
+    let bank = [];
+    let idx = 0;
+    let score = 0;
+    let correct = 0;
+    let incorrect = 0;
+    let qTotal = 0;
+    let mode = 'normal';
+    let timerInterval = null;
+    let timeLeft = 0;
+
+    const el = (id)=> document.getElementById(id);
+    const sentenceEl = el('sentence');
+    const correctionEl = el('correction');
+    const scoreEl = el('score');
+    const qnumEl = el('qnum');
+    const qtotalEl = el('qtotal');
+    const btnTrue = el('btnTrue');
+    const btnFalse = el('btnFalse');
+    const nextBtn = el('next');
+    const timerEl = el('timer');
+    const correctEl = el('correct');
+    const incorrectEl = el('incorrect');
+    const modeSel = el('mode');
+    const levelSel = el('level');
+
+    function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]];} }
+
+    function loadBank(){
+      const level = levelSel.value;
+      bank = (level === 'basic') ? [...bank_basic] : [...bank_basic, ...bank_intermediate];
+      shuffle(bank);
+      qTotal = bank.length;
+      qtotalEl.textContent = qTotal;
+      idx = 0;
+      score = 0; correct = 0; incorrect = 0;
+      updateStats();
+    }
+
+    function updateStats(){
+      scoreEl.textContent = score;
+      qnumEl.textContent = Math.min(idx+1, qTotal);
+      correctEl.textContent = correct;
+      incorrectEl.textContent = incorrect;
+    }
+
+    function showCurrent(){
+      if(idx >= qTotal){
+        sentenceEl.textContent = 'Oyun bitti! Puanın: ' + score + '. Başlamak için "Başla / Sonraki" tuşuna bas.';
+        correctionEl.classList.add('hidden');
+        timerEl.textContent = '--';
+        clearTimer();
+        return;
+      }
+      const q = bank[idx];
+      sentenceEl.textContent = q.text;
+      correctionEl.classList.add('hidden');
+      qnumEl.textContent = idx+1;
+      if(mode === 'timed') startTimer(10);
+      else timerEl.textContent = '--';
+    }
+
+    function answer(isTrue){
+      if(idx >= qTotal) return;
+      const q = bank[idx];
+      const wasCorrect = (isTrue === q.isCorrect);
+      if(wasCorrect){
+        score += (mode==='timed')? 20 : 10;
+        correct++;
+      } else {
+        score -= 5;
+        incorrect++;
+      }
+      // show correction if wrong
+      if(!wasCorrect && q.correction){
+        correctionEl.textContent = 'Doğru hâli: ' + q.correction;
+        correctionEl.classList.remove('hidden');
+      } else if(!wasCorrect && !q.correction){
+        correctionEl.textContent = 'Bu cümlenin yazımı hatalı.';
+        correctionEl.classList.remove('hidden');
+      } else {
+        correctionEl.classList.add('hidden');
+      }
+
+      updateStats();
+      idx++;
+      clearTimer();
+      // küçük gecikme ile sonraki göster
+      setTimeout(()=>{
+        showCurrent();
+      }, 700);
+    }
+
+    btnTrue.addEventListener('click', ()=> answer(true));
+    btnFalse.addEventListener('click', ()=> answer(false));
+
+    nextBtn.addEventListener('click', ()=>{
+      // (Re)başlat
+      mode = modeSel.value;
+      loadBank();
+      showCurrent();
+    });
+
+    levelSel.addEventListener('change', ()=>{
+      // nothing immediate
+    });
+
+    modeSel.addEventListener('change', ()=>{
+      // if mode changed while running, reflect change
+      mode = modeSel.value;
+      if(mode !== 'timed') clearTimer();
+    });
+
+    function startTimer(seconds){
+      clearTimer();
+      timeLeft = seconds;
+      timerEl.textContent = timeLeft;
+      timerInterval = setInterval(()=>{
+        timeLeft--;
+        timerEl.textContent = timeLeft;
+        if(timeLeft <= 0){
+          clearTimer();
+          // zaman doldu -> otomatik yanlış say
+          incorrect++;
+          score -= 5;
+          correctionEl.textContent = 'Zaman doldu. Doğru hâli: ' + (bank[idx].correction || '---');
+          correctionEl.classList.remove('hidden');
+          updateStats();
+          idx++;
+          setTimeout(()=> showCurrent(), 900);
+        }
+      }, 1000);
+    }
+
+    function clearTimer(){ if(timerInterval){ clearInterval(timerInterval); timerInterval = null; } }
+
+    // Başlangıç: yükle ama gösterme için başla tuşuna basılmasını bekle
+    loadBank();
+    sentenceEl.textContent = 'Hazır? Başlamak için Başla / Sonraki tuşuna bas.';
+  </script>
+</body>
+</html>
